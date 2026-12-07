@@ -6,7 +6,7 @@
   "version": "1.0.0",
   "description": "按生效时段把 Windows「关闭显示器」超时改成设定的分钟数，离开时段或退出时还原原值；单文件双进程，常驻约 2 MB",
   "author": "Susa0720",
-  "repo": "https://github.com/Susa0720/SUSA-Screen-Auto-Off",
+  "repo": "https://github.com/Susa0720/SUSA-ScreenAutoOff",
   "license": "MIT",
   "platform": "windows",
   "requirements": "Windows 10 (1903+) / Windows 11 x64",

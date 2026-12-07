@@ -1,0 +1,20 @@
+# 构建中间产物
+_build/
+*.obj
+*.o
+*.res
+*.pdb
+*.ilk
+
+# 编辑器
+.vs/
+*.user
+*.suo
+
+# 运行日志
+*.log
+
+# 编译产物：只保留 dist 里的正式发布
+*.exe
+*.dll
+!dist/**/*.exe

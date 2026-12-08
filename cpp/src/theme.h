@@ -21,9 +21,10 @@ const COLORREF BtnHoverLine = RGB(0xDE, 0xDE, 0xDE);
 const COLORREF BtnDown      = RGB(0xDC, 0xDC, 0xDC);
 const COLORREF EnGray       = RGB(0xB4, 0xB4, 0xB4);
 const COLORREF EditLine     = RGB(0xD0, 0xD0, 0xD0);
+const COLORREF Warn         = RGB(0xC9, 0x97, 0x00);   // 亮度类重叠提示（黄）
 
 // ---- 布局（逻辑像素）----
-constexpr int   WinW        = 520;
+constexpr int   WinW        = 600;
 constexpr float TopPadT     = 14.f;
 constexpr float TopPadL     = 20.f;
 constexpr float TopPadR     = 22.f;
@@ -36,7 +37,13 @@ constexpr float FootRowH    = 30.f;
 constexpr float FootPadT    = 10.f;
 constexpr float FootPadB    = 12.f;
 constexpr float ColEn       = 48.f;
-constexpr float ColIdle     = 116.f;
+constexpr float ColTime     = 216.f;   // 生效时段列（含重叠提示留白）
+constexpr float ColAction   = 94.f;    // 执行动作列
+constexpr float ActionBoxW  = 86.f;
+constexpr float ActionBoxH  = 28.f;
+constexpr float SliderW     = 96.f;
+constexpr float PctW        = 44.f;
+constexpr float ColIdle     = 116.f;   // 参数设置列（运行时按剩余宽度算）
 constexpr float ColAct      = 26.f;
 constexpr float TimeW       = 58.f;
 constexpr float DashW       = 24.f;

@@ -169,7 +169,7 @@ int RunDaemon() {
     engine.Start();
 
     AddTrayIcon(h);
-    SetTimer(h, TID_TICK, 1000, nullptr);
+    SetTimer(h, TID_TICK, 300, nullptr);
 
     HANDLE quitEvent = CreateEventW(nullptr, TRUE, FALSE, kQuitEvent);
 

@@ -51,8 +51,24 @@ static void RoundPath(GraphicsPath& p, const RectF& rc, float radius) {
     p.CloseFigure();
 }
 
-static void FillRound(Graphics& g, const RECT& rc, int radius, Color color) {
+static void FillRoundF(Graphics& g, const RectF& rc, float radius, Color color) {
     GraphicsPath p;
+    RoundPath(p, rc, radius);
+    SolidBrush b(color);
+    g.FillPath(&b, &p);
+}
+
+static void StrokeRoundF(Graphics& g, const RectF& rc, float radius, Color color, float width) {
+    RectF r2(rc.X + width / 2.f, rc.Y + width / 2.f,
+             rc.Width - width, rc.Height - width);
+    if (r2.Width <= 0.f || r2.Height <= 0.f) return;
+    GraphicsPath p;
+    RoundPath(p, r2, radius);
+    Pen pen(color, width);
+    g.DrawPath(&pen, &p);
+}
+
+static void FillRound(Graphics& g, const RECT& rc, int radius, Color color) {    GraphicsPath p;
     float d = (float)radius * 2.f;
     float x = (float)rc.left, y = (float)rc.top;
     float w = (float)(rc.right - rc.left), h = (float)(rc.bottom - rc.top);
@@ -149,7 +165,7 @@ MainWindow* MainWindow::Create(Config* cfg, Engine* engine) {
     if (is) SendMessageW(mw->_hwnd, WM_SETICON, ICON_SMALL, (LPARAM)is);
 
     SetTimer(mw->_hwnd, TIMER_FRAME, 16, FrameTimer);
-    SetTimer(mw->_hwnd, TIMER_TICK, 1000, TickTimer);
+    SetTimer(mw->_hwnd, TIMER_TICK, 200, TickTimer);
     return mw;
 }
 
@@ -182,6 +198,10 @@ void MainWindow::BuildRows() {
         r.uid = _nextUid++;
         r.toggleP = r.rule.enabled ? 1.f : 0.f;
         r.toggleTarget = r.rule.enabled;
+        if (r.rule.action == 1) {
+            int b = r.rule.brightness < 0 ? 100 : ClampBrightness(r.rule.brightness);
+            r.sliderP = (float)(b - 1) / 99.f;
+        }
         _rows.push_back(r);
     }
     _toggleMasterTarget = _cfg->masterOn;      _toggleMaster = _cfg->masterOn ? 1.f : 0.f;
@@ -216,10 +236,12 @@ void MainWindow::UpdateLayout() {
     _footY = _addY + Theme::S(Theme::AddH);
 
     int inner = _w - 2;
-    _colEn   = _padL;
-    _colTime = _colEn + Theme::S(Theme::ColEn);
-    _colAct  = inner - _padR - Theme::S(Theme::ColAct);
-    _colIdle = _colAct - Theme::S(Theme::ColIdle);
+    _colEn     = _padL;
+    _colTime   = _colEn + Theme::S(Theme::ColEn);
+    _colAction = _colTime + Theme::S(Theme::ColTime);
+    _colAct    = inner - _padR - Theme::S(Theme::ColAct);   // 删除按钮列
+    _colParam  = _colAction + Theme::S(Theme::ColAction);   // 参数设置列起点
+    _colIdle   = _colParam;
 
     for (size_t i = 0; i < _rows.size(); ++i) {
         float ty = (float)(_listY + (int)i * Theme::S(Theme::RowH));
@@ -303,12 +325,18 @@ void MainWindow::Reorder() {
 
 void MainWindow::RecalcOverlap() {
     for (size_t i = 0; i < _rows.size(); ++i) _rows[i].overlap = false;
-    for (size_t i = 0; i < _rows.size(); ++i)
-        for (size_t j = i + 1; j < _rows.size(); ++j)
+    for (size_t i = 0; i < _rows.size(); ++i) {
+        if (!_rows[i].rule.enabled) continue;
+        for (size_t j = i + 1; j < _rows.size(); ++j) {
+            if (!_rows[j].rule.enabled) continue;
+            // 只有同类动作重叠才提示：关屏×关屏、亮度×亮度
+            if (_rows[i].rule.action != _rows[j].rule.action) continue;
             if (Scheduler::Overlaps(_rows[i].rule, _rows[j].rule)) {
                 _rows[i].overlap = true;
                 _rows[j].overlap = true;
             }
+        }
+    }
 }
 
 // ---------- 矩形 ----------
@@ -360,7 +388,64 @@ RECT MainWindow::RowTimeRect(int i, int which) const {
 
 RECT MainWindow::RowIdleRect(int i) const {
     RECT rr = RowRect(i);
-    RECT r = { _colIdle, rr.top, _colIdle + Theme::S(Theme::ColIdle), rr.bottom };
+    RECT r = { _colParam, rr.top, _colAct, rr.bottom };
+    return r;
+}
+
+int MainWindow::ParamCx(int) const {
+    return _colParam + (_colAct - _colParam) / 2;
+}
+
+RECT MainWindow::RowActionRect(int i) const {
+    RECT rr = RowRect(i);
+    int w = Theme::S(Theme::ActionBoxW);
+    int h = Theme::S(Theme::ActionBoxH);
+    int cx = _colAction + Theme::S(Theme::ColAction) / 2;
+    int cy = rr.top + (rr.bottom - rr.top) / 2;
+    RECT r = { cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2 };
+    return r;
+}
+
+RECT MainWindow::RowSliderRect(int i) const {
+    RECT rr = RowRect(i);
+    int w = Theme::S(Theme::SliderW);
+    int pw = Theme::S(Theme::PctW);
+    int gap = Theme::S(6.f);
+    int total = w + gap + pw;
+    int left = ParamCx(i) - total / 2;
+    int cy = rr.top + (rr.bottom - rr.top) / 2;
+    RECT r = { left, cy - Theme::S(10.f), left + w, cy + Theme::S(10.f) };
+    return r;
+}
+
+RECT MainWindow::RowPctRect(int i) const {
+    RECT rr = RowRect(i);
+    int w = Theme::S(Theme::SliderW);
+    int pw = Theme::S(Theme::PctW);
+    int gap = Theme::S(6.f);
+    int total = w + gap + pw;
+    int left = ParamCx(i) - total / 2 + w + gap;
+    RECT r = { left, rr.top, left + pw, rr.bottom };
+    return r;
+}
+
+RECT MainWindow::MenuRect() const {
+    if (_menuRow < 0 || _menuRow >= (int)_rows.size()) return RECT{ 0, 0, 0, 0 };
+    RECT ar = RowActionRect(_menuRow);
+    int w = Theme::S(Theme::ActionBoxW) + Theme::S(8.f);
+    int itemH = Theme::S(28.f);
+    int pad = Theme::S(4.f);
+    int left = ar.left - Theme::S(4.f);
+    int top = ar.bottom + Theme::S(3.f);
+    RECT r = { left, top, left + w, top + pad * 2 + itemH * 2 };
+    return r;
+}
+
+RECT MainWindow::MenuItemRect(int idx) const {
+    RECT m = MenuRect();
+    int itemH = Theme::S(28.f);
+    int pad = Theme::S(4.f);
+    RECT r = { m.left + pad, m.top + pad + idx * itemH, m.right - pad, m.top + pad + (idx + 1) * itemH };
     return r;
 }
 
@@ -371,10 +456,11 @@ RECT MainWindow::RowDelRect(int i) const {
 }
 
 RECT MainWindow::AddRect() const {
-    // 与 DrawAdd 里画出来的那块（含悬停底色）完全一致
-    RECT r = { Theme::S(12.f),
+    int bw = Theme::S(120.f);
+    int left = (_w - bw) / 2;
+    RECT r = { left,
                _addY + Theme::S(6.f),
-               Theme::S(12.f) + Theme::S(120.f),
+               left + bw,
                _addY + Theme::S(6.f) + Theme::S(Theme::AddH) - Theme::S(12.f) };
     return r;
 }
@@ -443,6 +529,7 @@ void MainWindow::Draw(HDC hdc) {
         DrawRows(g);
         DrawAdd(g);
         DrawFoot(g);
+        DrawActionMenu(g);   // 下拉菜单必须画在最上层
     }
     BitBlt(hdc, 0, 0, _w, _h, _memDC, 0, 0, SRCCOPY);
 }
@@ -561,17 +648,17 @@ void MainWindow::DrawHead(Graphics& g) {
     float y = (float)_headY;
     float h = (float)Theme::S(Theme::HeadH);
 
-    // 启用：与开关列同一条竖向中心
     float enCx = (float)_colEn + (float)Theme::S(Theme::ColEn) / 2.f;
     Text(g, L"启用", f, c, enCx - Theme::S(60.f), y, Theme::S(120.f), h, StringAlignmentCenter);
 
-    // 生效时段：三列整体中心
     float timeCx = (float)_colTime + (float)Theme::S(Theme::TimeW * 2.f + Theme::DashW) / 2.f;
     Text(g, L"生效时段", f, c, timeCx - Theme::S(60.f), y, Theme::S(120.f), h, StringAlignmentCenter);
 
-    // 空闲阈值：列中心
-    float idleCx = (float)_colIdle + (float)Theme::S(Theme::ColIdle) / 2.f;
-    Text(g, L"空闲阈值", f, c, idleCx - Theme::S(60.f), y, Theme::S(120.f), h, StringAlignmentCenter);
+    float actCx = (float)_colAction + (float)Theme::S(Theme::ColAction) / 2.f;
+    Text(g, L"执行动作", f, c, actCx - Theme::S(60.f), y, Theme::S(120.f), h, StringAlignmentCenter);
+
+    float parCx = (float)_colParam + (float)(_colAct - _colParam) / 2.f;
+    Text(g, L"参数设置", f, c, parCx - Theme::S(60.f), y, Theme::S(120.f), h, StringAlignmentCenter);
 
     HLine(g, 0, _w, _headY + Theme::S(Theme::HeadH), Color(255, 0xE5, 0xE5, 0xE5));
 }
@@ -612,6 +699,8 @@ void MainWindow::DrawRow(Graphics& g, int index, RowUI& r, int y) {
     Font* fWarn = F_CN(11.f, FontStyleRegular);
 
     Color timeColor = disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11);
+    Color inkColor  = disabled ? Color(255, 0xB4, 0xB4, 0xB4) : Color(255, 0x11, 0x11, 0x11);
+    Color numColor  = disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11);
 
     // 启用开关
     RECT tr = RowToggleRect(index);
@@ -638,16 +727,43 @@ void MainWindow::DrawRow(Graphics& g, int index, RowUI& r, int y) {
              (float)dx, (float)y, (float)dw, (float)h, StringAlignmentCenter);
     }
 
-    // 重叠提示
+    // 重叠提示（同动作才算；关屏红、亮度黄）
     if (r.overlap) {
-        int tx = _colTime + Theme::S(Theme::TimeW * 2.f + Theme::DashW) + Theme::S(12.f);
-        Text(g, L"时间段重叠", fWarn, Color(255, 0xD9, 0x30, 0x25),
-             (float)tx, (float)y, Theme::S(90.f), (float)h);
+        int tx = _colTime + Theme::S(Theme::TimeW * 2.f + Theme::DashW) + Theme::S(8.f);
+        Color wc = (r.rule.action == 0) ? Color(255, 0xD9, 0x30, 0x25) : Color(255, 0xC9, 0x97, 0x00);
+        Text(g, L"时间段重叠", fWarn, wc, (float)tx, (float)y, Theme::S(88.f), (float)h);
     }
 
-    // 空闲阈值（数字 + 单位整体居中；编辑时画输入框）
+    // 执行动作下拉框
     {
-        float idleCx = (float)_colIdle + (float)Theme::S(Theme::ColIdle) / 2.f;
+        RECT ar = RowActionRect(index);
+        bool hover = (_hot == Hot::RowAction && _hotRow == index) || _menuRow == index;
+        FillRound(g, ar, Theme::S(6.f), Color(255, 255, 255, 255));
+        StrokeRound(g, ar, Theme::S(6.f),
+                    (hover || _menuRow == index) ? Color(255, 0x11, 0x11, 0x11) : Color(255, 0xE5, 0xE5, 0xE5), 1.f);
+
+        Font* fAct = F_CN(12.f, FontStyleRegular);
+        const wchar_t* txt = (r.rule.action == 0) ? L"关闭屏幕" : L"调整亮度";
+        Text(g, txt, fAct, inkColor, (float)ar.left + Theme::S(8.f), (float)ar.top,
+             (float)(ar.right - ar.left) - Theme::S(24.f), (float)(ar.bottom - ar.top));
+
+        float ax = (float)ar.right - Theme::S(13.f);
+        float ay = (float)(ar.top + ar.bottom) / 2.f;
+        Pen p(Color(255, 0x8A, 0x8A, 0x8A), 1.2f * Theme::g_scale);
+        p.SetStartCap(LineCapRound); p.SetEndCap(LineCapRound);
+        if (_menuRow == index) {   // 展开时箭头朝上
+            g.DrawLine(&p, ax - Theme::S(3.f), ay + Theme::S(1.5f), ax, ay - Theme::S(1.5f));
+            g.DrawLine(&p, ax, ay - Theme::S(1.5f), ax + Theme::S(3.f), ay + Theme::S(1.5f));
+        } else {
+            g.DrawLine(&p, ax - Theme::S(3.f), ay - Theme::S(1.5f), ax, ay + Theme::S(1.5f));
+            g.DrawLine(&p, ax, ay + Theme::S(1.5f), ax + Theme::S(3.f), ay - Theme::S(1.5f));
+        }
+    }
+
+    // 参数设置
+    if (r.rule.action == 0) {
+        // ---- 关闭屏幕：空闲阈值 N 分钟 ----
+        float idleCx = (float)ParamCx(index);
         if (_editRow == index) {
             int bw = Theme::S(64.f), bh = Theme::S(26.f);
             RECT br = { (int)(idleCx - bw / 2.f), y + Theme::S(9.f),
@@ -666,22 +782,81 @@ void MainWindow::DrawRow(Graphics& g, int index, RowUI& r, int y) {
             Pen cp(Color(255, 0x11, 0x11, 0x11), 1.f);
             g.DrawLine(&cp, cx, (float)br.top + Theme::S(5.f), cx, (float)br.bottom - Theme::S(5.f));
         } else {
+            const wchar_t* label = L"空闲阈值";
             wchar_t buf[16];
             swprintf(buf, 16, L"%d", ClampIdle(r.rule.idleMinutes));
             const wchar_t* unit = L"分钟";
 
-            RectF nb, ub;
+            Font* fLab = F_CN(11.f, FontStyleRegular);
+            RectF lb, nb, ub;
+            g.MeasureString(label, -1, fLab, PointF(0, 0), &lb);
             g.MeasureString(buf, -1, fNum, PointF(0, 0), &nb);
             g.MeasureString(unit, -1, fUnit, PointF(0, 0), &ub);
-            float gapU = (float)Theme::S(5.f);
-            float totalW = nb.Width + gapU + ub.Width;
+            float gap = (float)Theme::S(4.f);
+            float totalW = lb.Width + gap + nb.Width + gap + ub.Width;
             float leftX = idleCx - totalW / 2.f;
 
-            Color numColor = disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11);
+            Color labColor = disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x8A, 0x8A, 0x8A);
             Color unitColor = Color(255, 0x8A, 0x8A, 0x8A);
 
-            Text(g, buf, fNum, numColor, leftX, (float)y, nb.Width + 4.f, (float)h);
-            Text(g, unit, fUnit, unitColor, leftX + nb.Width + gapU, (float)y, ub.Width + 4.f, (float)h);
+            Text(g, label, fLab, labColor, leftX, (float)y, lb.Width + 2.f, (float)h);
+            Text(g, buf, fNum, numColor, leftX + lb.Width + gap, (float)y, nb.Width + 2.f, (float)h);
+            Text(g, unit, fUnit, unitColor, leftX + lb.Width + gap + nb.Width + gap, (float)y, ub.Width + 2.f, (float)h);
+        }
+    } else {
+        // ---- 调整亮度：滑块 + 百分比 ----
+        RECT sr = RowSliderRect(index);
+        float p = r.sliderP;
+        if (p < 0.f) p = 0.f;
+        if (p > 1.f) p = 1.f;
+
+        float cy = (float)y + (float)h / 2.f;
+        float trackH = Theme::S(3.f);
+        RectF track((float)sr.left, cy - trackH / 2.f, (float)(sr.right - sr.left), trackH);
+        FillRoundF(g, track, trackH / 2.f, Color(255, 0xD4, 0xD4, 0xD4));
+        if (p > 0.001f) {
+            RectF fill(track.X, track.Y, track.Width * p, track.Height);
+            FillRoundF(g, fill, trackH / 2.f, disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11));
+        }
+        float knobD = Theme::S(12.f);
+        float kx = track.X + track.Width * p - knobD / 2.f;
+        RectF knob(kx, cy - knobD / 2.f, knobD, knobD);
+        {
+            SolidBrush wb(Color(255, 255, 255, 255));
+            g.FillEllipse(&wb, knob);
+            float bw = r.sliderDrag ? 1.6f : 1.2f;
+            Pen kp(disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11), bw * Theme::g_scale);
+            g.DrawEllipse(&kp, knob);
+        }
+
+        // 百分比
+        RECT pr = RowPctRect(index);
+        int pctVal = (int)lround(1.f + p * 99.f);
+        if (pctVal < 1) pctVal = 1;
+        if (pctVal > 100) pctVal = 100;
+
+        if (_briRow == index) {
+            RECT br = pr;
+            InflateRect(&br, -Theme::S(0.f), -Theme::S(9.f));
+            br.right -= Theme::S(11.f);
+            FillRound(g, br, Theme::S(5.f), Color(255, 255, 255, 255));
+            StrokeRound(g, br, Theme::S(5.f), Color(255, 0x11, 0x11, 0x11), 1.f);
+            const wchar_t* shown = _briText.empty() ? L"" : _briText.c_str();
+            Text(g, shown, fNum, Color(255, 0x11, 0x11, 0x11),
+                 (float)br.left + Theme::S(5.f), (float)br.top,
+                 (float)(br.right - br.left) - Theme::S(4.f), (float)(br.bottom - br.top));
+            RectF mb;
+            g.MeasureString(shown, -1, fNum, PointF(0, 0), &mb);
+            float cx = (float)br.left + Theme::S(5.f) + (_briText.empty() ? 0.f : mb.Width) + 1.f;
+            Pen cp(Color(255, 0x11, 0x11, 0x11), 1.f);
+            g.DrawLine(&cp, cx, (float)br.top + Theme::S(5.f), cx, (float)br.bottom - Theme::S(5.f));
+            Text(g, L"%", fUnit, Color(255, 0x8A, 0x8A, 0x8A),
+                 (float)br.right + Theme::S(2.f), (float)y, Theme::S(12.f), (float)h);
+        } else {
+            wchar_t buf[16];
+            swprintf(buf, 16, L"%d%%", pctVal);
+            Text(g, buf, fNum, disabled ? Color(255, 0xC4, 0xC4, 0xC4) : Color(255, 0x11, 0x11, 0x11),
+                 (float)pr.left, (float)y, (float)(pr.right - pr.left), (float)h, StringAlignmentCenter);
         }
     }
 
@@ -708,9 +883,9 @@ void MainWindow::DrawRow(Graphics& g, int index, RowUI& r, int y) {
 void MainWindow::DrawAdd(Graphics& g) {
     HLine(g, 0, _w, _addY, Color(255, 0xE5, 0xE5, 0xE5));
 
-    // 悬停底色与文字共用一个矩形，文字水平垂直都居中
-    RectF hl((float)Theme::S(12.f), (float)_addY + Theme::S(6.f),
-             (float)Theme::S(120.f), (float)Theme::S(Theme::AddH) - Theme::S(12.f));
+    RECT ar = AddRect();
+    RectF hl((float)ar.left, (float)ar.top,
+             (float)(ar.right - ar.left), (float)(ar.bottom - ar.top));
     if (_hot == Hot::Add) {
         SolidBrush bg(Color(255, 0xF0, 0xF0, 0xF0));
         GraphicsPath path;
@@ -721,6 +896,45 @@ void MainWindow::DrawAdd(Graphics& g) {
     Font* f = F_CN(12.f, FontStyleRegular);
     Text(g, L"+ 添加规则", f, Color(255, 0x11, 0x11, 0x11),
          hl.X, hl.Y, hl.Width, hl.Height, StringAlignmentCenter);
+}
+
+void MainWindow::DrawActionMenu(Graphics& g) {
+    if (_menuRow < 0 || _menuRow >= (int)_rows.size()) return;
+    RECT m = MenuRect();
+
+    // 阴影（两层半透明，模拟 0 8px 24px）
+    {
+        RectF s1((float)m.left + 1.f, (float)m.top + 2.f,
+                 (float)(m.right - m.left), (float)(m.bottom - m.top));
+        FillRoundF(g, s1, Theme::S(7.f), Color(16, 0, 0, 0));
+        RectF s2((float)m.left, (float)m.top + 1.f,
+                 (float)(m.right - m.left), (float)(m.bottom - m.top));
+        FillRoundF(g, s2, Theme::S(7.f), Color(16, 0, 0, 0));
+    }
+
+    FillRound(g, m, Theme::S(6.f), Color(255, 255, 255, 255));
+    StrokeRound(g, m, Theme::S(6.f), Color(255, 0xE5, 0xE5, 0xE5), 1.f);
+
+    Font* f = F_CN(12.f, FontStyleRegular);
+    for (int i = 0; i < 2; ++i) {
+        RECT ir = MenuItemRect(i);
+        int act = (i == 0) ? 0 : 1;
+        bool sel = (_rows[_menuRow].rule.action == act);
+        bool hov = (_hot == Hot::MenuItem && _hotRow == i);
+
+        RectF rf((float)ir.left, (float)ir.top,
+                 (float)(ir.right - ir.left), (float)(ir.bottom - ir.top));
+
+        if (sel) {
+            FillRoundF(g, rf, Theme::S(4.f), Color(255, 0x11, 0x11, 0x11));
+        } else if (hov) {
+            FillRoundF(g, rf, Theme::S(4.f), Color(255, 0xF0, 0xF0, 0xF0));
+        }
+
+        const wchar_t* txt = (act == 0) ? L"关闭屏幕" : L"调整亮度";
+        Text(g, txt, f, sel ? Color(255, 255, 255, 255) : Color(255, 0x11, 0x11, 0x11),
+             rf.X + Theme::S(8.f), rf.Y, rf.Width - Theme::S(8.f), rf.Height);
+    }
 }
 
 void MainWindow::DrawFoot(Graphics& g) {
@@ -755,6 +969,18 @@ void MainWindow::HitTest(POINT pt, Hot& hot, int& row) {
     hot = Hot::None;
     row = -1;
 
+    // 下拉菜单展开时优先命中（画在最上层）
+    if (_menuRow >= 0 && _menuRow < (int)_rows.size()) {
+        RECT mm = MenuRect();
+        if (PtIn(mm, pt)) {
+            for (int i = 0; i < 2; ++i) {
+                if (PtIn(MenuItemRect(i), pt)) { hot = Hot::MenuItem; row = i; return; }
+            }
+            row = _menuRow;   // 菜单留白处，吞掉
+            return;
+        }
+    }
+
     RECT rb0 = WinBtnRect(0);
     RECT rb1 = WinBtnRect(1);
     if (PtIn(rb0, pt)) { hot = Hot::Close; return; }
@@ -785,15 +1011,29 @@ void MainWindow::HitTest(POINT pt, Hot& hot, int& row) {
             RECT rdi = rd; InflateRect(&rdi, Theme::S(4.f), Theme::S(6.f));
             if (PtIn(rdi, pt)) { hot = Hot::RowDel; return; }
 
-            RECT ri = RowIdleRect(idx);
-            RECT rii = ri; InflateRect(&rii, Theme::S(2.f), Theme::S(6.f));
-            if (PtIn(rii, pt)) { hot = Hot::RowIdle; return; }
-
             RECT rs = RowTimeRect(idx, 0);
             if (PtIn(rs, pt)) { hot = Hot::RowTimeStart; return; }
 
             RECT re = RowTimeRect(idx, 1);
             if (PtIn(re, pt)) { hot = Hot::RowTimeEnd; return; }
+
+            RECT ra = RowActionRect(idx);
+            RECT rai = ra; InflateRect(&rai, Theme::S(2.f), Theme::S(4.f));
+            if (PtIn(rai, pt)) { hot = Hot::RowAction; return; }
+
+            if (_rows[idx].rule.action == 0) {
+                RECT ri = RowIdleRect(idx);
+                RECT rii = ri; InflateRect(&rii, Theme::S(2.f), Theme::S(6.f));
+                if (PtIn(rii, pt)) { hot = Hot::RowIdle; return; }
+            } else {
+                RECT sr = RowSliderRect(idx);
+                RECT sri = sr; InflateRect(&sri, Theme::S(6.f), Theme::S(10.f));
+                if (PtIn(sri, pt)) { hot = Hot::RowSlider; return; }
+
+                RECT pr = RowPctRect(idx);
+                RECT pri = pr; InflateRect(&pri, Theme::S(2.f), Theme::S(6.f));
+                if (PtIn(pri, pt)) { hot = Hot::RowPct; return; }
+            }
 
             hot = Hot::None;
             return;
@@ -824,6 +1064,12 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
 
     case WM_MOUSEMOVE: {
         POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+
+        // 滑块拖动：跟手，只改本地值
+        for (size_t i = 0; i < _rows.size(); ++i) {
+            if (_rows[i].sliderDrag) { SliderFromX((int)i, pt.x); return 0; }
+        }
+
         if (_dragging) {
             POINT cur; GetCursorPos(&cur);
             int dx = cur.x - _dragStart.x, dy = cur.y - _dragStart.y;
@@ -874,10 +1120,43 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
             if (!PtIn(rii, p2)) CommitEditIdle();
         }
 
+        if (_briRow >= 0) {
+            // 点百分比输入框外先提交
+            POINT p3 = pt;
+            RECT pb = RowPctRect(_briRow);
+            RECT pbi = pb; InflateRect(&pbi, Theme::S(2.f), Theme::S(6.f));
+            if (!PtIn(pbi, p3)) CommitEditPct();
+        }
+
         Hot hot; int row;
         HitTest(pt, hot, row);
 
+        // 下拉菜单打开时，点菜单外先关掉菜单（点同一行的动作框除外，由 case 处理）
+        if (_menuRow >= 0 && hot != Hot::MenuItem && hot != Hot::RowAction) {
+            _menuRow = -1;
+            InvalidateRect(_hwnd, nullptr, FALSE);
+        }
+
         switch (hot) {
+        case Hot::MenuItem:
+            if (_menuRow >= 0) SetAction(_menuRow, row == 0 ? 0 : 1);
+            return 0;
+        case Hot::RowAction:
+            if (row >= 0) {
+                _menuRow = (row == _menuRow) ? -1 : row;
+                InvalidateRect(_hwnd, nullptr, FALSE);
+            }
+            return 0;
+        case Hot::RowSlider:
+            if (row >= 0) {
+                _rows[row].sliderDrag = true;
+                SetCapture(_hwnd);
+                SliderFromX(row, pt.x);
+            }
+            return 0;
+        case Hot::RowPct:
+            if (row >= 0) BeginEditPct(row);
+            return 0;
         case Hot::Close:
             SendMessageW(_hwnd, WM_CLOSE, 0, 0);
             return 0;
@@ -952,12 +1231,31 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
 
-    case WM_LBUTTONUP:
+    case WM_LBUTTONUP: {
         if (_dragging) {
             _dragging = false;
             ReleaseCapture();
+            return 0;
+        }
+        // 滑块松手：吸附到整数百分比并提交（拖动中只改本地值）
+        bool wasDrag = false;
+        for (auto& r : _rows) if (r.sliderDrag) wasDrag = true;
+        if (wasDrag) {
+            for (auto& r : _rows) {
+                if (!r.sliderDrag) continue;
+                r.sliderDrag = false;
+                int pct = (int)lround(1.f + r.sliderP * 99.f);
+                r.rule.brightness = ClampBrightness(pct);
+                r.sliderP = (float)(r.rule.brightness - 1) / 99.f;
+            }
+            ReleaseCapture();
+            SyncConfigFromRows();
+            ScheduleSave();
+            if (_engine) { _engine->SetConfig(*_cfg); _engine->Tick(); }
+            InvalidateRect(_hwnd, nullptr, FALSE);
         }
         return 0;
+    }
 
     case WM_MOUSEWHEEL: {
         POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
@@ -985,6 +1283,23 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_CHAR: {
+        if (_briRow >= 0) {
+            wchar_t ch = (wchar_t)wp;
+            if (ch >= L'0' && ch <= L'9') {
+                if (_briFresh) { _briText.clear(); _briFresh = false; }
+                if (_briText.size() < 3) _briText.push_back(ch);
+                InvalidateRect(_hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (ch == VK_BACK) {
+                if (!_briText.empty()) _briText.pop_back();
+                InvalidateRect(_hwnd, nullptr, FALSE);
+                return 0;
+            }
+            if (ch == VK_RETURN) { CommitEditPct(); return 0; }
+            if (ch == VK_ESCAPE) { CancelEditPct(); return 0; }
+            return 0;
+        }
         if (_editRow < 0) break;
         wchar_t ch = (wchar_t)wp;
         if (ch >= L'0' && ch <= L'9') {
@@ -1004,6 +1319,7 @@ LRESULT MainWindow::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
     }
 
     case WM_KEYDOWN: {
+        if (_briRow >= 0 && wp == VK_ESCAPE) { CancelEditPct(); return 0; }
         if (_editRow >= 0 && wp == VK_ESCAPE) { CancelEditIdle(); return 0; }
         break;
     }
@@ -1124,8 +1440,8 @@ Engine::Status MainWindow::LocalStatus() const {
     SYSTEMTIME st;
     GetLocalTime(&st);
     int nowMin = st.wHour * 60 + st.wMinute;
-    int th = Scheduler::ActiveThreshold(*_cfg, nowMin);
-    return th > 0 ? Engine::Active : Engine::OutOfWindow;
+    Scheduler::EvalResult ev = Scheduler::Evaluate(*_cfg, nowMin);
+    return ev.any() ? Engine::Active : Engine::OutOfWindow;
 }
 
 void MainWindow::RefreshStatus() {
@@ -1135,7 +1451,7 @@ void MainWindow::RefreshStatus() {
 // ---------- 保存 ----------
 void MainWindow::ScheduleSave() {
     _savePending = true;
-    _saveDue = GetTickCount() + 300;
+    _saveDue = GetTickCount() + 120;
 }
 
 void MainWindow::SaveNow() {
@@ -1243,9 +1559,9 @@ void MainWindow::OnPickerValue(int row, int field, int col, int value) {
     if (col == 0) h = value; else m = value;
     tgt = h * 60 + m;
 
-    // 新加的规则默认是关的；时间填齐了就自动打开
+    // 关屏规则：时间填齐就自动打开；亮度规则：不自动开，等用户手动开
     bool nowComplete = (ui.rule.startMinute >= 0 && ui.rule.endMinute >= 0);
-    if (wasIncomplete && nowComplete) {
+    if (wasIncomplete && nowComplete && ui.rule.action == 0) {
         ui.rule.enabled = true;
         ui.toggleTarget = true;
     }
@@ -1290,6 +1606,86 @@ void MainWindow::CommitEditIdle() {
 void MainWindow::CancelEditIdle() {
     _editRow = -1;
     _editText.clear();
+    InvalidateRect(_hwnd, nullptr, FALSE);
+}
+
+// ---------- v1.1：动作下拉 / 滑块 / 百分比 ----------
+
+// 软件启动时读到的屏幕亮度，作为「调整亮度」的滑块初值
+int MainWindow::DefaultBrightness() {
+    static int cached = -1;
+    if (cached > 0) return cached;
+    CompositeBrightness b;
+    int v = b.AnySupported() ? b.Get(-1) : 100;
+    cached = (v > 0 ? v : 100);
+    return cached;
+}
+
+void MainWindow::SetAction(int row, int action) {
+    if (row < 0 || row >= (int)_rows.size()) return;
+    RowUI& r = _rows[row];
+    _menuRow = -1;
+
+    if (r.rule.action == action) { InvalidateRect(_hwnd, nullptr, FALSE); return; }
+
+    r.rule.action = (action == 1) ? 1 : 0;
+
+    if (r.rule.action == 1) {
+        if (r.rule.brightness < 0) r.rule.brightness = ClampBrightness(DefaultBrightness());
+        r.sliderP = (float)(ClampBrightness(r.rule.brightness) - 1) / 99.f;
+        // 亮度规则：改参数不自动开启规则开关（用户要求）
+    } else {
+        r.sliderP = 0.f;
+    }
+
+    RecalcOverlap();
+    SyncConfigFromRows();
+    ScheduleSave();
+    if (_engine) { _engine->SetConfig(*_cfg); _engine->Tick(); }
+    InvalidateRect(_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::BeginEditPct(int row) {
+    if (row < 0 || row >= (int)_rows.size()) return;
+    if (_editRow >= 0) CommitEditIdle();
+    _briRow = row;
+    _briText = std::to_wstring(ClampBrightness(_rows[row].rule.brightness));
+    _briFresh = true;   // 首次按键替换原值
+    SetFocus(_hwnd);
+    InvalidateRect(_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::CommitEditPct() {
+    if (_briRow < 0 || _briRow >= (int)_rows.size()) { _briRow = -1; _briText.clear(); return; }
+    RowUI& r = _rows[_briRow];
+    int v = _briText.empty() ? r.rule.brightness : _wtoi(_briText.c_str());
+    if (v <= 0) v = r.rule.brightness;
+    r.rule.brightness = ClampBrightness(v);
+    r.sliderP = (float)(r.rule.brightness - 1) / 99.f;
+
+    _briRow = -1;
+    _briText.clear();
+    SyncConfigFromRows();
+    ScheduleSave();
+    if (_engine) { _engine->SetConfig(*_cfg); _engine->Tick(); }
+    InvalidateRect(_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::CancelEditPct() {
+    _briRow = -1;
+    _briText.clear();
+    InvalidateRect(_hwnd, nullptr, FALSE);
+}
+
+void MainWindow::SliderFromX(int row, int x) {
+    if (row < 0 || row >= (int)_rows.size()) return;
+    RECT sr = RowSliderRect(row);
+    float w = (float)(sr.right - sr.left);
+    if (w <= 0.f) return;
+    float p = ((float)x - (float)sr.left) / w;
+    if (p < 0.f) p = 0.f;
+    if (p > 1.f) p = 1.f;
+    _rows[row].sliderP = p;
     InvalidateRect(_hwnd, nullptr, FALSE);
 }
 

@@ -23,15 +23,15 @@ if errorlevel 1 (
 )
 
 "%GPP%" -std=c++17 -O2 -municode -mwindows ^
-  -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers ^
+  -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -Wno-write-strings ^
   -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN -DNOMINMAX ^
   "%SRC%\main.cpp" ^
   "%SRC%\config.cpp" "%SRC%\scheduler.cpp" "%SRC%\power.cpp" "%SRC%\engine.cpp" ^
   "%SRC%\ui_main.cpp" "%SRC%\ui_picker.cpp" ^
-  "%SRC%\daemon.cpp" "%SRC%\autostart.cpp" ^
+  "%SRC%\daemon.cpp" "%SRC%\autostart.cpp" "%SRC%\brightness.cpp" ^
   "%RES%\app.res" ^
   -o "%OUT%\ScreenAutoOff.exe" ^
-  -lgdiplus -lpowrprof -lshell32 -luser32 -ladvapi32 -lgdi32 -lole32 -luuid ^
+  -lgdiplus -lpowrprof -lshell32 -luser32 -ladvapi32 -lgdi32 -lole32 -loleaut32 -lwbemuuid -luuid ^
   -static -static-libgcc -static-libstdc++ -s ^
   -Wl,--subsystem,windows
 

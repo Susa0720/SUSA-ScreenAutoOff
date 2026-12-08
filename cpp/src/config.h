@@ -3,11 +3,15 @@
 #include <vector>
 
 // ---- 一条规则 ----
+// action: 0 = 关闭屏幕（v1.0 只有这一种，旧配置缺字段一律按 0）
+//         1 = 调整亮度
 struct Rule {
-    bool  enabled = true;
+    bool  enabled     = true;
     int   startMinute = -1;   // -1 = 未填
     int   endMinute   = -1;
-    int   idleMinutes = 5;
+    int   action      = 0;
+    int   idleMinutes = 5;    // action = 0 时使用
+    int   brightness  = -1;   // action = 1 时使用，0..100，-1 = 未设
 };
 
 // ---- 全局配置 ----
@@ -42,3 +46,4 @@ public:
 
 int  ClampIdle(int v);      // 1..180
 int  ClampMinute(int v);    // 0..1439
+int  ClampBrightness(int v);// 1..100（最暗是 1%，0 会让部分屏全黑）

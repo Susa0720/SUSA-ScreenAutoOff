@@ -1,0 +1,14 @@
+{
+  "id": "screen-auto-off",
+  "name": "Screen auto-off",
+  "nameZh": "灯！光！管！制！",
+  "entry": "ScreenAutoOff.exe",
+  "version": "1.1.0",
+  "description": "按生效时段接管 Windows「关闭显示器」超时，或按生效时段调整屏幕亮度；离开时段或退出时还原原值；单文件双进程，常驻约 2 MB",
+  "author": "Susa0720",
+  "repo": "https://github.com/Susa0720/SUSA-ScreenAutoOff",
+  "license": "MIT",
+  "platform": "windows",
+  "requirements": "Windows 10 (1903+) / Windows 11 x64",
+  "icon": "ScreenAutoOff.exe"
+}

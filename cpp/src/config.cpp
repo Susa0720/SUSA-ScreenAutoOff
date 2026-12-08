@@ -10,6 +10,7 @@
 
 int ClampIdle(int v)   { if (v < 1) return 1; if (v > 180) return 180; return v; }
 int ClampMinute(int v) { if (v < 0) return 0; if (v > 1439) return 1439; return v; }
+int ClampBrightness(int v) { if (v < 1) return 1; if (v > 100) return 100; return v; }
 
 static std::wstring EnvDir() {
     wchar_t buf[MAX_PATH] = {0};
@@ -111,6 +112,10 @@ static void ParseRules(const char* arr, const char* end, std::vector<Rule>& out)
         r.startMinute = ReadIntOrMinus1(FindKey(ob, cb, "startMinute"), cb, -1);
         r.endMinute   = ReadIntOrMinus1(FindKey(ob, cb, "endMinute"), cb, -1);
         r.idleMinutes = ClampIdle(ReadIntOrMinus1(FindKey(ob, cb, "idleMinutes"), cb, 5));
+        r.action      = ReadIntOrMinus1(FindKey(ob, cb, "action"), cb, 0);
+        if (r.action != 1) r.action = 0;
+        r.brightness  = ReadIntOrMinus1(FindKey(ob, cb, "brightness"), cb, -1);
+        if (r.brightness >= 0) r.brightness = ClampBrightness(r.brightness);
         if (r.startMinute >= 0) r.startMinute = ClampMinute(r.startMinute);
         if (r.endMinute   >= 0) r.endMinute   = ClampMinute(r.endMinute);
         out.push_back(r);
@@ -178,10 +183,13 @@ bool ConfigStore::Save(const Config& cfg) {
         const Rule& r = cfg.rules[i];
         std::string st = (r.startMinute >= 0) ? std::to_string(ClampMinute(r.startMinute)) : "null";
         std::string en = (r.endMinute   >= 0) ? std::to_string(ClampMinute(r.endMinute))   : "null";
+        std::string br = (r.brightness  >= 0) ? std::to_string(ClampBrightness(r.brightness)) : "null";
         snprintf(buf, sizeof(buf),
-                 "    { \"enabled\": %s, \"startMinute\": %s, \"endMinute\": %s, \"idleMinutes\": %d }%s\n",
+                 "    { \"enabled\": %s, \"startMinute\": %s, \"endMinute\": %s, "
+                 "\"action\": %d, \"idleMinutes\": %d, \"brightness\": %s }%s\n",
                  r.enabled ? "true" : "false", st.c_str(), en.c_str(),
-                 ClampIdle(r.idleMinutes), (i + 1 < cfg.rules.size()) ? "," : "");
+                 r.action == 1 ? 1 : 0, ClampIdle(r.idleMinutes), br.c_str(),
+                 (i + 1 < cfg.rules.size()) ? "," : "");
         s += buf;
     }
     s += "  ]\n}\n";

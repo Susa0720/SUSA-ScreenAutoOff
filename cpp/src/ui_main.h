@@ -20,12 +20,15 @@ struct RowUI {
     float delP   = 0.f;    // 删除按钮淡入
     float delTarget = 0.f;
     bool  firstLayout = true;
-    bool  overlap = false;
+    bool  overlap = false;       // 与本行同动作的规则有重叠
+    float sliderP = 0.f;         // 滑块进度 0..1（拖动时跟随，松手吸附）
+    bool  sliderDrag = false;    // 正在拖这一行的滑块
 };
 
 enum class Hot {
     None, Min, Close, Master, Add,
     RowToggle, RowDel, RowTimeStart, RowTimeEnd, RowIdle,
+    RowAction, RowSlider, RowPct, MenuItem,
     FootMin, FootStart, FootSilent
 };
 
@@ -56,6 +59,7 @@ private:
     void DrawRows(Gdiplus::Graphics& g);
     void DrawRow(Gdiplus::Graphics& g, int index, RowUI& r, int y);
     void DrawAdd(Gdiplus::Graphics& g);
+    void DrawActionMenu(Gdiplus::Graphics& g);
     void DrawFoot(Gdiplus::Graphics& g);
     void DrawWindowBtn(Gdiplus::Graphics& g, int index, RECT r, bool isClose, bool hover);
     void DrawToggle(Gdiplus::Graphics& g, RECT r, float p);
@@ -70,6 +74,12 @@ private:
     RECT RowDelRect(int i) const;
     RECT RowTimeRect(int i, int which) const;
     RECT AddRect() const;
+    RECT RowActionRect(int i) const;
+    RECT RowSliderRect(int i) const;
+    RECT RowPctRect(int i) const;
+    RECT MenuRect() const;
+    RECT MenuItemRect(int idx) const;
+    int  ParamCx(int i) const;
     RECT FootToggleRect(int i) const;
 
     void OnFrame();
@@ -87,6 +97,12 @@ private:
     void BeginEditIdle(int row);
     void CommitEditIdle();
     void CancelEditIdle();
+    void SetAction(int row, int action);
+    void BeginEditPct(int row);
+    void CommitEditPct();
+    void CancelEditPct();
+    void SliderFromX(int row, int x);
+    int  DefaultBrightness();
 
     static void CALLBACK FrameTimer(HWND, UINT, UINT_PTR, DWORD);
     static void CALLBACK TickTimer(HWND, UINT, UINT_PTR, DWORD);
@@ -103,7 +119,7 @@ private:
 
     // 布局缓存
     int _w = 0, _h = 0, _topH = 0, _headY = 0, _listY = 0, _listH = 0, _addY = 0, _footY = 0;
-    int _colEn = 0, _colTime = 0, _colIdle = 0, _colAct = 0;
+    int _colEn = 0, _colTime = 0, _colIdle = 0, _colAct = 0, _colAction = 0, _colParam = 0;
     int _padL = 0, _padR = 0;
 
     float _scroll = 0.f, _scrollT = 0.f;
@@ -117,6 +133,14 @@ private:
     int          _editRow = -1;
     std::wstring _editText;
     bool         _editFresh = false;
+
+    // 动作下拉菜单
+    int _menuRow = -1;
+
+    // 百分比键入框
+    int          _briRow = -1;
+    std::wstring _briText;
+    bool         _briFresh = false;
 
     // 时间选择器
     TimePicker* _picker = nullptr;

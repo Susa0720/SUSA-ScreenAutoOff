@@ -118,11 +118,31 @@ static void ParseRules(const char* arr, const char* end, std::vector<Rule>& out)
     }
 }
 
+// 首次安装的预设：一条规则 23:00–07:00、阈值 5 分钟，但不启用
+static void ApplyPreset(Config& cfg) {
+    cfg.masterOn          = true;
+    cfg.minimizeToTaskbar = true;
+    cfg.runAtStartup      = true;
+    cfg.silentStart       = true;
+    cfg.rules.clear();
+    Rule r;
+    r.enabled     = false;
+    r.startMinute = 23 * 60;   // 1380
+    r.endMinute   = 7 * 60;    // 420
+    r.idleMinutes = 5;
+    cfg.rules.push_back(r);
+}
+
 Config ConfigStore::Load() {
     Config cfg;   // 默认值
     bool ok = false;
     std::string raw = ReadAllBytes(FilePath(), ok);
-    if (!ok) return cfg;
+    if (!ok) {
+        // 配置文件不存在或读不出来 —— 首次安装，套用预设
+        ApplyPreset(cfg);
+        cfg.firstRun = true;
+        return cfg;
+    }
 
     const char* p = raw.c_str();
     const char* end = p + raw.size();

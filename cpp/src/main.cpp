@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <string>
 
+#include "autostart.h"
 #include "config.h"
 #include "daemon.h"
 #include "engine.h"
@@ -51,6 +52,14 @@ int RunSelfTest() {
         wprintf(L"MONITOR_TIMEOUT_SECONDS=%d\n", sec);
     }
     return 0;
+}
+
+// 首次运行：按预设登记开机自启，并把预设落盘（之后 runAtStartup 以注册表为准）
+static void FirstRunInit(Config& cfg) {
+    if (!cfg.firstRun) return;
+    if (cfg.runAtStartup) AutoStart::SetEnabled(true);
+    cfg.firstRun = false;
+    ConfigStore::Save(cfg);
 }
 
 // 设置窗口进程：只读写配置，不碰引擎、不碰系统超时
@@ -178,6 +187,7 @@ int APIENTRY wWinMain(HINSTANCE hinst, HINSTANCE, LPWSTR lpCmdLine, int) {
     if (HasArg(args, L"--startup")) {
         if (IsDaemonRunning()) { FreeConsole(); return 0; }
         Config cfg = ConfigStore::Load();
+        FirstRunInit(cfg);
         if (!cfg.silentStart) StartSettingsProcess();
         int rc = RunDaemon();
         FreeConsole();
@@ -189,6 +199,11 @@ int APIENTRY wWinMain(HINSTANCE hinst, HINSTANCE, LPWSTR lpCmdLine, int) {
         StartSettingsProcess();
         FreeConsole();
         return 0;
+    }
+    {
+        // 首次运行就按预设把开机自启登记上，并把预设落盘（之后以注册表为准，用户关掉不会被强行打开）
+        Config cfg = ConfigStore::Load();
+        FirstRunInit(cfg);
     }
     CreateDesktopShortcutOnce();
     StartSettingsProcess();

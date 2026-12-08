@@ -50,23 +50,25 @@
 
 ```json
 {
-  "masterOn": false,
+  "masterOn": true,
   "minimizeToTaskbar": true,
-  "runAtStartup": false,
+  "runAtStartup": true,
   "silentStart": true,
   "rules": [
-    { "enabled": true, "startMinute": 1380, "endMinute": 420, "idleMinutes": 1 }
+    { "enabled": false, "startMinute": 1380, "endMinute": 420, "idleMinutes": 5 }
   ]
 }
 ```
 
+上面就是**首次安装的预设**：一条 23:00–07:00、阈值 5 分钟的规则，但规则本身是关着的 —— 打开左边那个开关才开始生效。三个底部开关默认全开。
+
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `masterOn` | bool | false | 总开关 |
+| `masterOn` | bool | true | 总开关 |
 | `minimizeToTaskbar` | bool | true | 关闭窗口时收进任务栏（不退出） |
-| `runAtStartup` | bool | false | 开机自动启动 |
+| `runAtStartup` | bool | true | 开机自动启动 |
 | `silentStart` | bool | true | 自启时不显示设置窗口 |
-| `rules[].enabled` | bool | true | 该行是否启用 |
+| `rules[].enabled` | bool | false（预设行） | 该行是否启用 |
 | `rules[].startMinute` / `endMinute` | int? | null | 起止时点，0–1439，一天中的第几分钟；null = 未填 |
 | `rules[].idleMinutes` | int | 5 | 空闲阈值，1–180 |
 

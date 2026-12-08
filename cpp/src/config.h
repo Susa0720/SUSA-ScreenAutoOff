@@ -12,11 +12,13 @@ struct Rule {
 
 // ---- 全局配置 ----
 struct Config {
-    bool masterOn          = false;
+    bool masterOn          = true;
     bool minimizeToTaskbar = true;
-    bool runAtStartup      = false;
+    bool runAtStartup      = true;
     bool silentStart       = true;
     std::vector<Rule> rules;
+    // 仅内存用，不序列化：本次是首次运行（配置文件不存在）
+    bool firstRun          = false;
 };
 
 // ---- 配置读写 ----
